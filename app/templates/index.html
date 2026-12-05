@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+
+<section class="card">
+  <h2>工位配置</h2>
+  {% set pool = state.pool %}
+  <div class="pool-grid">
+    <div><span class="metric">{{ pool.in_use }}</span> / {{ pool.capacity }} 占用</div>
+    <div>空闲 {{ pool.available }}</div>
+    <div>运行中构建 {{ state.active_builds }}</div>
+  </div>
+  <ul class="slot-list">
+    {% for occ in pool.occupants %}
+    <li class="slot busy">工位 {{ occ.slot }} · 构建 <code>{{ occ.build_id }}</code></li>
+    {% endfor %}
+    {% for i in range(pool.available) %}
+    <li class="slot free">空闲工位</li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="{{ url_for('update_workstations') }}" class="inline-form">
+    <label>工位总数
+      <input type="number" name="capacity" min="1" max="16" value="{{ pool.capacity }}"
+             {% if not state.can_change_capacity %}disabled{% endif %} required>
+    </label>
+    <button type="submit" {% if not state.can_change_capacity %}disabled{% endif %}>应用</button>
+    {% if not state.can_change_capacity %}
+    <span class="hint">有构建运行中，结束后才能调整工位总数</span>
+    {% endif %}
+  </form>
+</section>
+
+<section class="card">
+  <h2>提交新构建（运行中也可提交，自动排队等工位）</h2>
+  <form method="post" action="{{ url_for('create_build') }}" class="build-form">
+    <label>构建名称（可选）
+      <input type="text" name="name" maxlength="64" placeholder="默认按时间生成">
+    </label>
+    <label>放慢编译
+      <select name="slow">
+        <option value="none" selected>不放慢</option>
+        <option value="a">仅模块 A（+3s）</option>
+        <option value="b">仅模块 B（+3s）</option>
+        <option value="both">两个模块都放慢</option>
+      </select>
+    </label>
+    <label>注入语法错误
+      <select name="broken_module">
+        <option value="none" selected">无（正常构建）</option>
+        <option value="a">模块 A 语法错误</option>
+        <option value="b">模块 B 语法错误</option>
+      </select>
+    </label>
+    <button type="submit">提交构建</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>构建列表</h2>
+  {% if not state.builds %}
+  <p class="hint">还没有构建，先在上面提交一份样例。</p>
+  {% else %}
+  <table class="build-table">
+    <thead>
+      <tr><th>构建</th><th>状态</th><th>样例参数</th><th>步骤进度</th><th>产物</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for b in state.builds %}
+      <tr>
+        <td>
+          <a href="{{ url_for('show_build', build_id=b.id) }}"><code>{{ b.id }}</code></a>
+          <div class="dim">{{ b.name }}</div>
+        </td>
+        <td><span class="badge state-{{ b.state }}">{{
+          {'running':'运行中','success':'成功','failed':'失败'}[b.state] }}</span></td>
+        <td class="dim">放慢={{ b.slow }} · 语法错误={{ b.broken_module }}</td>
+        <td>
+          {% for s in b.steps %}
+          <span class="step-pill state-{{ s.state }}" title="{{ s.label }}{% if s.slot_id %} · {{ s.slot_id }}{% endif %}">{{ s.label[:2] }}·{{
+            {'pending':'等待','queued':'排队','running':'运行','success':'成功','failed':'失败','cancelled':'撤下'}[s.state] }}</span>
+          {% endfor %}
+        </td>
+        <td>
+          {% if b.state == 'success' %}
+          <a class="dl" href="{{ url_for('download_artifact', build_id=b.id) }}">下载 zip</a>
+          {% else %}—{% endif %}
+        </td>
+        <td><a href="{{ url_for('show_build', build_id=b.id) }}">详情</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='autorefresh.js') }}"></script>
+{% endblock %}

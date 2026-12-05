@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}构建 {{ build.id }} · 共享 CI{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('index') }}">← 返回列表</a>
+<section class="card">
+  <h2>构建 <code>{{ build.id }}</code>
+    <span class="badge state-{{ build.state }}">{{
+      {'running':'运行中','success':'成功','failed':'失败'}[build.state] }}</span>
+  </h2>
+  <p class="dim">
+    名称：{{ build.name }} ｜ 放慢编译：{{ build.slow }} ｜ 语法错误模块：{{ build.broken_module }}
+  </p>
+  {% if build.state == 'success' %}
+  <p><a class="dl big" href="{{ url_for('download_artifact', build_id=build.id) }}">⬇ 下载成功产物 artifact_{{ build.id }}.zip</a></p>
+  {% endif %}
+
+  <h3>步骤结果</h3>
+  <table class="step-table">
+    <thead><tr><th>步骤</th><th>状态</th><th>工位</th><th>退出码</th><th>日志</th></tr></thead>
+    <tbody>
+    {% for s in build.steps %}
+      <tr>
+        <td>{{ s.label }}<div class="dim"><code>{{ s.name }}</code></div></td>
+        <td><span class="badge state-{{ s.state }}">{{
+          {'pending':'等待','queued':'排队等工位','running':'运行中','success':'成功','failed':'失败','cancelled':'已撤下'}[s.state] }}</span></td>
+        <td>{{ s.slot_id or '—' }}</td>
+        <td>{{ s.exit_code if s.exit_code is not none else '—' }}</td>
+        <td>{% if s.log %}<pre class="log">{{ s.log }}</pre>{% else %}<span class="dim">—</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <h3>当前工位占用</h3>
+  <ul class="slot-list">
+    {% for occ in pool.occupants %}
+    <li class="slot busy">工位 {{ occ.slot }} · 构建 <code>{{ occ.build_id }}</code></li>
+    {% endfor %}
+    {% for i in range(pool.available) %}
+    <li class="slot free">空闲工位</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}
+{% block scripts %}
+{% if build.state == 'running' %}
+<meta http-equiv="refresh" content="2">
+<script>setTimeout(() => location.reload(), 2000);</script>
+{% endif %}
+{% endblock %}
